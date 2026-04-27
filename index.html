@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <title>ValidaBI v4.0 — Controle de Validade</title>
+
+  <!-- Bibliotecas externas -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <!-- Adicionada biblioteca para gerar o PDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+  <!-- Estilos separados -->
+  <link rel="stylesheet" href="assets/css/style.css" />
+</head>
+
+<body>
+
+  <div class="loading" id="loading">
+    <div class="spin"></div>
+    <div class="load-txt" id="loadTxt">Processando…</div>
+  </div>
+  <div class="toasts" id="toasts"></div>
+
+  <header>
+    <div class="logo">
+      <div class="logo-dot"></div>VALIDABI
+    </div>
+    <span style="font-size:11px;color:var(--txt3)">Controle de Validade · v4.0</span>
+    <div class="hbadges">
+      <div class="hbadge" id="hdDate">—</div>
+      <div class="hbadge hidden" id="hdCount">—</div>
+      <div class="hbadge warn hidden" id="hdWarn">—</div>
+      <div class="hbadge danger hidden" id="hdDanger">—</div>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <aside class="sidebar">
+
+      <div>
+        <div class="sbtitle">📂 Importar</div>
+        <div class="dz" id="dropzone">
+          <input type="file" id="fileInput" accept=".json,.xlsx,.xls,.csv" />
+          <div class="dz-ico">⬆️</div>
+          <div class="dz-txt">Arraste ou clique para importar</div>
+          <div class="dz-hint">JSON · CSV · Excel</div>
+        </div>
+        <div class="finfo" id="finfo"></div>
+      </div>
+
+      <div id="filterBlock" class="hidden">
+        <div class="sbtitle">🔍 Filtros</div>
+        <div style="display:flex;flex-direction:column;gap:9px">
+
+          <div>
+            <div class="flbl">Faixa de Vencimento</div>
+            <select class="sbsel" id="fFaixa" onchange="applyFilters()">
+              <option value="">Todas as faixas</option>
+            </select>
+          </div>
+
+          <div>
+            <div class="flbl">Comprador</div>
+            <select class="sbsel" id="fComprador" onchange="applyFilters()">
+              <option value="">Todos</option>
+            </select>
+          </div>
+
+          <div>
+            <div class="flbl">Departamento</div>
+            <select class="sbsel" id="fDepto" onchange="applyFilters()">
+              <option value="">Todos</option>
+            </select>
+          </div>
+
+          <div>
+            <div class="flbl">Fornecedor</div>
+            <select class="sbsel" id="fFornecedor" onchange="applyFilters()">
+              <option value="">Todos</option>
+            </select>
+          </div>
+
+          <div>
+            <div class="flbl">Tipo Endereço</div>
+            <select class="sbsel" id="fEndereco" onchange="applyFilters()">
+              <option value="">Todos</option>
+            </select>
+          </div>
+
+          <div>
+            <div class="flbl">Bloco</div>
+            <select class="sbsel" id="fBloco" onchange="applyFilters()">
+              <option value="">Todos</option>
+            </select>
+          </div>
+
+          <div>
+            <div class="flbl">Faixa de Data de Validade</div>
+            <div class="datepair">
+              <input type="date" id="fDtFrom" title="De" onchange="applyFilters()" />
+              <input type="date" id="fDtTo" title="Até" onchange="applyFilters()" />
+            </div>
+          </div>
+
+          <button class="btn btn-g" onclick="resetFilters()">↺ Limpar Filtros</button>
+        </div>
+      </div>
+
+      <div id="exportBlock" class="hidden" style="margin-top:auto">
+        <div class="sbtitle">📤 Exportar</div>
+        <!-- Novo botão de exportar PDF em destaque -->
+        <button class="btn btn-p" style="margin-bottom:6px" onclick="exportPDF()">📄 Baixar PDF do Dashboard</button>
+        <button class="btn btn-g" style="margin-bottom:6px" onclick="exportCSV('filtered')">⬇ Exportar Filtrados
+          (CSV)</button>
+        <button class="btn btn-g" onclick="exportCSV('search')">⬇ Exportar Busca Atual (CSV)</button>
+      </div>
+
+    </aside>
+
+    <main class="main" id="mainContent">
+
+      <div class="empty" id="emptyState">
+        <div class="empty-ico">📦</div>
+        <div class="empty-ttl">Nenhum dado carregado</div>
+        <div class="empty-sub">
+          Importe seu arquivo JSON padronizado, CSV ou Excel.<br />
+          O sistema agora lê de forma dinâmica suas colunas e valores.<br />
+          <code
+            style="color:var(--blue);font-size:11px">PRODUTO · VALIDADE · FORNECEDOR · DEPARTAMENTO · COMPRADOR · VALORCUSTO · QUANTIDADES…</code>
+        </div>
+      </div>
+
+      <div id="dash" class="hidden" style="display:flex;flex-direction:column;gap:20px">
+
+        <!-- KPIs Superiores -->
+        <div class="kpi-grid">
+          <div class="kpi k-total">
+            <div class="kpi-lbl">Total Produtos</div>
+            <div class="kpi-val" id="kTotal">0</div>
+            <div class="kpi-sub" id="kTotalSub">registros</div>
+          </div>
+          <div class="kpi k-venc">
+            <div class="kpi-lbl">🔴 Vencido</div>
+            <div class="kpi-val" id="kVenc">0</div>
+            <div class="kpi-sub" id="kVencSub">—</div>
+          </div>
+
+          <div class="kpi k-a35">
+            <div class="kpi-lbl">🟡 Até 35d</div>
+            <div class="kpi-val" id="kA35">0</div>
+            <div class="kpi-sub">até 35 dias</div>
+          </div>
+          <div class="kpi k-a45">
+            <div class="kpi-lbl">🟡 35–45d</div>
+            <div class="kpi-val" id="kA45">0</div>
+            <div class="kpi-sub">de 35 a 45 dias</div>
+          </div>
+          <div class="kpi k-a60">
+            <div class="kpi-lbl">🟢 45–60d</div>
+            <div class="kpi-val" id="kA60">0</div>
+            <div class="kpi-sub">de 45 a 60 dias</div>
+          </div>
+          <div class="kpi k-a90">
+            <div class="kpi-lbl">🩵 60–90d</div>
+            <div class="kpi-val" id="kA90">0</div>
+            <div class="kpi-sub">de 60 a 90 dias</div>
+          </div>
+          <div class="kpi k-a120">
+            <div class="kpi-lbl">🟢 90–120d</div>
+            <div class="kpi-val" id="kA120">0</div>
+            <div class="kpi-sub">de 90 a 120 dias</div>
+          </div>
+          <div class="kpi k-acima120">
+            <div class="kpi-lbl">💎 Acima 120d</div>
+            <div class="kpi-val" id="kAcima120">0</div>
+            <div class="kpi-sub">de 121d a 5 anos</div>
+          </div>
+          <div class="kpi k-5anos">
+            <div class="kpi-lbl">🌌 Acima 5 Anos</div>
+            <div class="kpi-val" id="k5Anos">0</div>
+            <div class="kpi-sub">acima de 5 anos</div>
+          </div>
+          <div class="kpi k-sem">
+            <div class="kpi-lbl">⚪ Sem Validade</div>
+            <div class="kpi-val" id="kSem">0</div>
+            <div class="kpi-sub">não perecível</div>
+          </div>
+          <div class="kpi k-risco">
+            <div class="kpi-lbl">💰 Valor em Risco</div>
+            <div class="kpi-val" id="kRisco">R$ 0</div>
+            <div class="kpi-sub">vencidos + até 35d + 35–45d</div>
+          </div>
+          <div class="kpi k-estoque">
+            <div class="kpi-lbl">📦 Estoque Total</div>
+            <div class="kpi-val" id="kEstoque">R$ 0</div>
+            <div class="kpi-sub">valor filtrado</div>
+          </div>
+        </div>
+
+        <!-- Bloco de Resumo (Valor em Destaque) -->
+        <div class="panel">
+          <div class="panel-hdr">
+            <div class="panel-ttl"><span class="pdot"></span>Resumo por Faixa de Vencimento</div>
+            <span style="font-size:11px;color:var(--txt3)" id="summaryNote">Valores Totais (Conforme Planilha)</span>
+          </div>
+          <div class="faixa-grid" id="faixaGrid"></div>
+        </div>
+
+        <!-- Linha 1: Gráficos -->
+        <div class="chart-row r3">
+          <div class="ccard">
+            <div class="cttl"><span class="pdot"></span>Distribuição por Faixa</div>
+            <div class="cwrap" style="height:200px"><canvas id="cPie"></canvas></div>
+          </div>
+          <div class="ccard">
+            <div class="cttl"><span class="pdot"></span>Produtos por Departamento</div>
+            <div class="cwrap" style="height:200px"><canvas id="cBar"></canvas></div>
+          </div>
+          <div class="ccard">
+            <div class="cttl"><span class="pdot"></span>Vencimentos por Dia (–30d → +90d)</div>
+            <div class="cwrap" style="height:200px"><canvas id="cLine"></canvas></div>
+          </div>
+        </div>
+
+        <!-- Linha 2: Gráficos de Valor / Financeiros -->
+        <div class="chart-row r2">
+          <div class="ccard">
+            <div class="cttl"><span class="pdot" style="background:var(--purple)"></span>Valor por Departamento (Top 10)
+            </div>
+            <div class="cwrap" style="height:240px"><canvas id="cValDepto"></canvas></div>
+          </div>
+          <div class="ccard">
+            <div class="cttl"><span class="pdot" style="background:var(--amber)"></span>Valor Total por Faixa de
+              Vencimento</div>
+            <div class="cwrap" style="height:240px"><canvas id="cValFaixa"></canvas></div>
+          </div>
+        </div>
+
+        <!-- Alertas e Compradores -->
+        <div class="row2">
+          <div class="panel">
+            <div class="panel-hdr">
+              <div class="panel-ttl"><span class="pdot" style="background:var(--amber)"></span>Compradores com Itens
+                Críticos</div>
+            </div>
+            <div style="padding:13px">
+              <div class="rank-list" id="rankList"></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-hdr">
+              <div class="panel-ttl">
+                <span class="pdot" style="background:var(--red)"></span>
+                Produtos Críticos
+                <span class="bcnt" id="alertCnt">0</span>
+              </div>
+            </div>
+            <div style="padding:13px">
+              <div class="alert-list" id="alertList"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tabela -->
+        <div class="tblsec">
+          <div class="panel-hdr">
+            <div class="panel-ttl"><span class="pdot" style="background:var(--blue)"></span>Tabela de Dados</div>
+            <div class="tbl-toolbar">
+              <div class="srchwrap">
+                <span class="sico">🔎</span>
+                <input type="text" id="srch" placeholder="Buscar produto, comprador, fornecedor…"
+                  oninput="onSearch()" />
+              </div>
+              <select class="pgsel" id="pgSz" onchange="onPgSz()">
+                <option value="50">50/pág</option>
+                <option value="100" selected>100/pág</option>
+                <option value="250">250/pág</option>
+                <option value="500">500/pág</option>
+              </select>
+            </div>
+          </div>
+          <div class="tbl-scroll">
+            <table>
+              <thead id="tHead"></thead>
+              <tbody id="tBody"></tbody>
+            </table>
+          </div>
+          <div class="tbl-foot">
+            <span id="tblInfo">—</span>
+            <div class="pgbtns">
+              <button id="pgPrev" onclick="changePg(-1)">← Ant</button>
+              <span id="pgInfo">1/1</span>
+              <button id="pgNext" onclick="changePg(1)">Próx →</button>
+            </div>
+          </div>
+        </div>
+
+      </div><!-- /dash -->
+    </main>
+  </div>
+
+  <!-- Lógica separada -->
+  <script src="assets/js/app.js"></script>
+</body>
+
+</html>
